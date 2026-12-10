@@ -811,19 +811,11 @@ class ArticleFront extends DOMDocument
 
             foreach ($layoutFiles as $layoutFile) {
                 $sourceFileUrl = $request->getDispatcher()->url(
-                    $request,
-                    PKPApplication::ROUTE_PAGE,
-                    null,
-                    'jatsTemplate',
-                    'download',
-                    [$journal->getPath()],
-                    [
-                        'submissionFileId' => $layoutFile->getId(),
-                        'fileId' => $layoutFile->getData('fileId'),
-                        'submissionId' => $submission->getId(),
-                        'stageId' => WORKFLOW_STAGE_ID_PRODUCTION,
-                    ],
-                    urlLocaleForPage: ''
+                    request: $request,
+                    shortcut: PKPApplication::ROUTE_API,
+                    newContext: $journal->getPath(),
+                    handler: "submissions/{$submission->getId()}/files/{$layoutFile->getId()}/download",
+                    params: ['stageId' => WORKFLOW_STAGE_ID_PRODUCTION]
                 );
                 $customMetaElement = $customMetaGroupElement->appendChild($this->createElement('custom-meta'));
                 $metaNameElement = $customMetaElement->appendChild($this->createElement('meta-name'));
