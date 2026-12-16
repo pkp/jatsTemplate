@@ -22,14 +22,9 @@ class ArticleBody extends \DOMDocument
 {
     /**
      * create xml body DOMNode
-     * @param Submission $submission
-     * @return \DOMNode
      */
     public function create(Submission $submission): \DOMNode
     {
-        // create element body
-        $bodyElement = $this->appendChild($this->createElement('body'));
-        $text = '';
         $galleys = $submission->getCurrentPublication()->getData('galleys');
         // Get HTML galleys for top of list, as they're quickest to parse
         // PDFs have second-highest priority over other file types
@@ -65,11 +60,15 @@ class ArticleBody extends \DOMDocument
                 if (!$purifier) {
                     $config = \HTMLPurifier_Config::createDefault();
                     $config->set('HTML.Allowed', 'p');
+                    // Wraps text that was outside of a <p> tag in one
+                    $config->set('AutoFormat.AutoParagraph', true);
                     $config->set('Cache.SerializerPath', 'cache');
                     $purifier = new \HTMLPurifier($config);
                 }
                 // Remove non-paragraph content
                 $text = $purifier->purify(file_get_contents(Config::getVar('files', 'files_dir') . '/' . $filepath));
+                // Remove empty paragraphs
+                $text = preg_replace('/<p>\W*<\/p>/u', '', $text);
             } else {
                 $parser = SearchFileParser::fromFile($galleyFile);
                 if ($parser && $parser->open()) {
@@ -77,19 +76,30 @@ class ArticleBody extends \DOMDocument
                         $text .= $s;
                     }
                     $parser->close();
+
+                    if (trim($text) === '') {
+                        $text = '';
+                    } else {
+                        $text = '<p>' . htmlspecialchars($text, ENT_IGNORE | ENT_XML1 | ENT_DISALLOWED) . '</p>';
+                    }
                 }
             }
             // Use the first parseable galley.
             if (!empty($text)) {
+                $body = $this->createElement('body');
+                $fragment = $this->createDocumentFragment();
+                if ($fragment->appendXML($text)) {
+                    $body->appendChild($fragment);
+                } else {
+                    // Fall back to escaped, plain text of <p> tags if fragment appending fails
+                    // E.g. &lt;p&gt; instead of <p>
+                    $body->appendChild($this->createTextNode(strip_tags($text)));
+                }
                 // create element p
-                $bodyElement
-                    ->appendChild(
-                        $this->createElement('p', htmlspecialchars($text, ENT_IGNORE))
-                    );
-                break;
+                return $this->appendChild($body);
             }
         }
 
-        return $bodyElement;
+        return $this->appendChild($this->createElement('body'));
     }
 }
