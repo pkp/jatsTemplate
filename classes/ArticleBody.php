@@ -66,11 +66,15 @@ class ArticleBody extends DOMDocument
                 if (!$purifier) {
                     $config = HTMLPurifier_Config::createDefault();
                     $config->set('HTML.Allowed', 'p');
+                    // Wraps text that was outside of a <p> tag in one
+                    $config->set('AutoFormat.AutoParagraph', true);
                     $config->set('Cache.SerializerPath', 'cache');
                     $purifier = new HTMLPurifier($config);
                 }
                 // Remove non-paragraph content
                 $text = $purifier->purify(file_get_contents(Config::getVar('files', 'files_dir') . '/' . $filepath));
+                // Remove empty paragraphs
+                $text = preg_replace('/<p>\W*<\/p>/u', '', $text);
             } else {
                 $parser = SearchFileParser::fromFile($galleyFile);
                 if ($parser && $parser->open()) {
@@ -78,20 +82,29 @@ class ArticleBody extends DOMDocument
                         $text .= $s;
                     }
                     $parser->close();
+
+                    if (trim($text) === '') {
+                        $text = '';
+                    } else {
+                        $text = '<p>' . htmlspecialchars($text, ENT_IGNORE | ENT_XML1 | ENT_DISALLOWED) . '</p>';
+                    }
                 }
             }
             // Use the first parseable galley.
             if (!empty($text)) {
-                break;
+                $body = $this->createElement('body');
+                $fragment = $this->createDocumentFragment();
+                if ($fragment->appendXML($text)) {
+                    $body->appendChild($fragment);
+                } else {
+                    // Fall back to escaped, plain text of <p> tags if fragment appending fails
+                    // E.g. &lt;p&gt; instead of <p>
+                    $body->appendChild($this->createTextNode(strip_tags($text)));
+                }
+                return $this->appendChild($body);
             }
         }
 
-        if (empty($text)) {
-            return null;
-        }
-
-        $bodyElement = $this->appendChild($this->createElement('body'));
-        $bodyElement->appendChild($this->createElement('p', htmlspecialchars($text, ENT_IGNORE)));
-        return $bodyElement;
+        return null;
     }
 }
